@@ -1,0 +1,125 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Boss Entrance – Listener</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background:#0b0d13; color:#e5e7eb; display:flex; align-items:center; justify-content:center; min-height:100svh; }
+    .card { width: min(560px, 92vw); background:#111827; border-radius:20px; padding:24px; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+    h1 { margin:0 0 8px; font-size: 24px; }
+    .muted { color:#9ca3af; margin:0 0 20px; }
+    button { background:#2563eb; color:white; border:none; border-radius:999px; padding:14px 18px; font-weight:700; cursor:pointer; }
+    button.secondary { background:#374151; }
+    .row { display:flex; gap:8px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+    .pill { background:#1f2937; padding:8px 12px; border-radius:999px; color:#9ca3af; font-size:12px; }
+    #status { margin-top:12px; color:#9ca3af; }
+    #player { width:100%; aspect-ratio:16/9; background:#0f172a; border-radius:12px; overflow:hidden; margin-top:16px; }
+    .ok { color:#34d399; }
+    .warn { color:#f59e0b; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Boss Entrance – Listener</h1>
+    <p class="muted">Keep this page open. Tap <b>Join</b> once to allow sound. When Adam presses the boss button, your phone will play the YouTube theme.</p>
+
+    <div class="row">
+      <button id="joinBtn">Join (enable sound)</button>
+      <span class="pill">Room: <span id="roomName">office</span></span>
+      <span class="pill">Status: <span id="conn">disconnected</span></span>
+    </div>
+
+    <div id="status"></div>
+    <div id="player"></div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const tag = document.createElement('script');
+    tag.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(tag);
+  </script>
+  <script>
+    const urlParams = new URLSearchParams(location.search);
+    const ROOM = urlParams.get("room") || "office";
+    document.getElementById("roomName").textContent = ROOM;
+
+    const connEl = document.getElementById("conn");
+    const statusEl = document.getElementById("status");
+    const joinBtn = document.getElementById("joinBtn");
+
+    let socket;
+    let player;
+    let armedForAudio = false;
+
+    function onYouTubeIframeAPIReady() {
+      player = new YT.Player('player', {
+        height: '315',
+        width: '560',
+        playerVars: { controls: 0, modestbranding: 1, rel: 0 },
+        events: {
+          'onReady': () => log("YouTube ready. Tap Join to allow sound."),
+          'onError': (e) => log("Player error: " + JSON.stringify(e.data))
+        }
+      });
+      window._ytReady = true;
+    }
+
+    function log(msg, className="") {
+      const line = document.createElement("div");
+      if (className) line.className = className;
+      line.textContent = msg;
+      statusEl.prepend(line);
+    }
+
+    function connectSocket() {
+      socket = io();
+      socket.on("connect", () => {
+        connEl.textContent = "connected";
+        connEl.className = "ok";
+        socket.emit("join-room", ROOM);
+      });
+      socket.on("disconnect", () => {
+        connEl.textContent = "disconnected";
+        connEl.className = "warn";
+      });
+      socket.on("joined", (p) => log(`Joined room: ${p.room}`, "ok"));
+
+      socket.on("boss-action", async (payload) => {
+        if (!armedForAudio) { log("Received event but audio not enabled yet. Tap Join.", "warn"); return; }
+        if (!player) { log("Player not ready yet.", "warn"); return; }
+        const action = payload?.action;
+        if (action === "stop") { try { player.stopVideo(); } catch {} log("Stop received."); return; }
+        if (action === "play") {
+          const videoId = payload?.videoId;
+          const start = Number(payload?.startSeconds ?? 0);
+          const vol = Math.round(Number(payload?.volume ?? 0.9) * 100);
+          if (!videoId) { log("No videoId provided by admin.", "warn"); return; }
+          try {
+            player.loadVideoById({ videoId, startSeconds: start });
+            player.setVolume(Math.max(0, Math.min(vol, 100)));
+            log(`Playing video ${videoId} @ ${start}s, vol=${vol}%`);
+          } catch (e) { log("Playback error: " + e.message); }
+        }
+      });
+    }
+
+    joinBtn.addEventListener("click", async () => {
+      if (!window._ytReady) { log("YouTube not ready yet. Try again in a sec.", "warn"); return; }
+      try {
+        player.loadVideoById({ videoId: "5qap5aO4i9A", startSeconds: 0 });
+        await new Promise(r => setTimeout(r, 300));
+        player.pauseVideo();
+        armedForAudio = true;
+        log("Audio enabled on this device. Ready for Boss Mode!", "ok");
+        joinBtn.disabled = true;
+      } catch (e) {
+        log("Failed to arm audio: " + e.message, "warn");
+      }
+    });
+
+    connectSocket();
+  </script>
+</body>
+</html>

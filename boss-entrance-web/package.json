@@ -1,0 +1,14 @@
+{
+  "name": "boss-entrance-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Web-based Boss Entrance: Admin triggers YouTube theme playback on all connected listeners via Socket.IO and YouTube IFrame API.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  }
+}
